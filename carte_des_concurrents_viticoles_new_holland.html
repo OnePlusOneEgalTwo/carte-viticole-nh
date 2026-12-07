@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Concurrents viticoles New Holland — Carte interactive</title>
+
+  <!-- Police Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Leaflet.js CSS & JS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    /* Conteneur de la carte réactif */
+    #map {
+      width: 100%;
+      height: 100%;
+      min-height: 360px;
+      z-index: 1;
+    }
+
+    /* Personnalisation des marqueurs divIcon */
+    .custom-marker-wrapper {
+      background: transparent;
+      border: none;
+    }
+
+    .marker-pin {
+      width: 30px;
+      height: 30px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.28);
+      border: 2.5px solid #ffffff;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .marker-pin:hover,
+    .marker-active .marker-pin {
+      transform: rotate(-45deg) scale(1.15);
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.4);
+    }
+
+    .marker-inner-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 9999px;
+      background-color: #ffffff;
+      transform: rotate(45deg);
+    }
+
+    /* Styles des popups Leaflet */
+    .leaflet-popup-content-wrapper {
+      border-radius: 12px;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.18);
+      padding: 2px;
+    }
+
+    .leaflet-popup-content {
+      margin: 12px 14px;
+      line-height: 1.45;
+    }
+
+    /* Barre de défilement discrète pour la liste */
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background-color: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 flex flex-col min-h-screen lg:h-screen lg:overflow-hidden">
+
+  <!-- En-tête principal -->
+  <header class="bg-white border-b border-slate-200 px-4 py-3 sm:px-6 z-20 shrink-0">
+    <div class="max-w-full mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-amber-500 text-white font-bold text-sm shadow-sm">
+            NH
+          </span>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
+            Écosystème viticole New Holland — Implantation des acteurs
+          </h1>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+          Site de référence Braud (Coëx) et principaux concurrents directs &amp; indirects (récolte, enjambeurs, robotique).
+        </p>
+      </div>
+
+      <!-- Boutons de filtrage -->
+      <div
+        id="filter-buttons"
+        role="group"
+        aria-label="Filtrer les acteurs sur la carte et la liste"
+        class="flex flex-wrap items-center gap-1.5 sm:gap-2"
+      >
+        <button
+          type="button"
+          data-filter="all"
+          class="filter-btn active px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition bg-slate-900 text-white shadow-sm"
+        >
+          Tous <span id="count-all" class="ml-1 opacity-80">(8)</span>
+        </button>
+        <button
+          type="button"
+          data-filter="direct"
+          class="filter-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition bg-slate-100 text-slate-700 hover:bg-slate-200"
+        >
+          Concurrents directs <span id="count-direct" class="ml-1 opacity-75">(5)</span>
+        </button>
+        <button
+          type="button"
+          data-filter="indirect"
+          class="filter-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition bg-slate-100 text-slate-700 hover:bg-slate-200"
+        >
+          Concurrents indirects <span id="count-indirect" class="ml-1 opacity-75">(2)</span>
+        </button>
+        <button
+          type="button"
+          data-filter="reference"
+          class="filter-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition bg-slate-100 text-slate-700 hover:bg-slate-200"
+        >
+          Référence New Holland <span id="count-reference" class="ml-1 opacity-75">(1)</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Zone principale : Panneau latéral + Carte interactive -->
+  <main class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+
+    <!-- Panneau latéral (liste des acteurs & légende) -->
+    <aside
+      aria-label="Liste des acteurs viticoles"
+      class="w-full lg:w-[400px] xl:w-[430px] bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col shrink-0 max-h-[45vh] lg:max-h-none z-10"
+    >
+      <!-- Légende -->
+      <div class="px-4 py-3 bg-slate-50/80 border-b border-slate-200">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+          Légende de la carte
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-xs">
+          <div class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200/80">
+            <span class="w-3 h-3 rounded-full bg-amber-500 shrink-0 ring-2 ring-amber-200"></span>
+            <span class="font-medium text-slate-700 truncate">Référence NH</span>
+          </div>
+          <div class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200/80">
+            <span class="w-3 h-3 rounded-full bg-blue-600 shrink-0 ring-2 ring-blue-200"></span>
+            <span class="font-medium text-slate-700 truncate">Direct</span>
+          </div>
+          <div class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200/80">
+            <span class="w-3 h-3 rounded-full bg-emerald-600 shrink-0 ring-2 ring-emerald-200"></span>
+            <span class="font-medium text-slate-700 truncate">Indirect</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Liste scrollable des acteurs -->
+      <div id="actor-list" class="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-2.5">
+        <!-- Généré dynamiquement en JavaScript -->
+      </div>
+
+      <!-- Message d'information discret -->
+      <div
+        id="status-banner"
+        class="hidden px-4 py-2 text-xs bg-amber-50 text-amber-900 border-t border-amber-200"
+        role="status"
+      ></div>
+    </aside>
+
+    <!-- Conteneur de la carte -->
+    <section
+      aria-label="Carte géographique des implantations"
+      class="relative flex-1 min-h-[380px] lg:min-h-0"
+    >
+      <div id="map"></div>
+
+      <!-- Bouton recentrer sur la vue globale -->
+      <button
+        id="reset-view-btn"
+        type="button"
+        title="Recentrer la carte sur l'ensemble des sites"
+        class="absolute bottom-5 right-4 z-[400] bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-md rounded-lg px-3 py-2 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+        </svg>
+        <span>Vue d'ensemble</span>
+      </button>
+    </section>
+
+  </main>
+
+  <script>
+    /**
+     * Données des sites de référence New Holland et des principaux concurrents
+     * catégories : 'reference' | 'direct' | 'indirect'
+     */
+    const VITICULTURE_ACTORS = [
+      {
+        id: 'nh-braud-coex',
+        name: 'New Holland Braud',
+        city: 'Coëx (85220)',
+        region: 'Vendée, France',
+        coords: [46.718, -1.758],
+        category: 'reference',
+        typeLabel: 'Référence New Holland',
+        segment: 'Récolte & Enjambeurs',
+        gamme: 'Machines à vendanger Braud, enjambeurs TE6, tracteurs vignerons T4 V/N/F',
+        description:
+          'Site historique de référence pour les machines à vendanger automotrices Braud et l’offre viticole New Holland.'
+      },
+      {
+        id: 'pellenc',
+        name: 'Pellenc',
+        city: 'Pertuis',
+        region: 'Vaucluse, France',
+        coords: [43.695, 5.504],
+        category: 'direct',
+        typeLabel: 'Concurrent direct',
+        segment: 'Récolte',
+        gamme: 'Machines à vendanger automotrices (gamme Optimum) & équipements viticoles',
+        description:
+          'Concurrent direct majeur sur les vendangeuses automotrices haut de gamme, le tri embarqué et les outils viticoles.'
+      },
+      {
+        id: 'gregoire',
+        name: 'Grégoire',
+        city: 'Châteaubernard / Cognac',
+        region: 'Charente, France',
+        coords: [45.676, -0.312],
+        category: 'direct',
+        typeLabel: 'Concurrent direct',
+        segment: 'Récolte',
+        gamme: 'Machines à vendanger automotrices & tractées, porteurs multifonctions',
+        description:
+          'Acteur historique de premier plan sur la récolte mécanisée de la vigne et les équipements polyvalents.'
+      },
+      {
+        id: 'ero',
+        name: 'ERO GmbH',
+        city: 'Simmern / Niederkumbd',
+        region: 'Rhénanie-Palatinat, Allemagne',
+        coords: [49.983, 7.523],
+        category: 'direct',
+        typeLabel: 'Concurrent direct',
+        segment: 'Récolte',
+        gamme: 'Machines à vendanger (Grapeliner) & équipements de travail de la vigne',
+        description:
+          'Concurrent direct européen solide sur les machines à vendanger et les équipements d’entretien du vignoble.'
+      },
+      {
+        id: 'bobard-bg',
+        name: 'BG Industries / Bobard',
+        city: 'Beaune',
+        region: 'Côte-d’Or, France',
+        coords: [47.024, 4.835],
+        category: 'direct',
+        typeLabel: 'Concurrent direct',
+        segment: 'Enjambeur',
+        gamme: 'Tracteurs enjambeurs pour vignes étroites & équipements associés',
+        description:
+          'Référence reconnue sur les tracteurs enjambeurs destinés aux vignobles étroits (Bourgogne, Champagne, etc.).'
+      },
+      {
+        id: 'tecnoma',
+        name: 'Tecnoma',
+        city: 'Épernay',
+        region: 'Marne, France',
+        coords: [49.040, 3.958],
+        category: 'direct',
+        typeLabel: 'Concurrent direct',
+        segment: 'Enjambeur',
+        gamme: 'Enjambeurs viticoles & solutions de pulvérisation de précision',
+        description:
+          'Concurrent direct notamment présent sur les enjambeurs viticoles et la protection phytosanitaire de la vigne.'
+      },
+      {
+        id: 'naio-technologies',
+        name: 'Naïo Technologies',
+        city: 'Escalquens',
+        region: 'Haute-Garonne, France',
+        coords: [43.520, 1.568],
+        category: 'indirect',
+        typeLabel: 'Concurrent indirect',
+        segment: 'Robotique',
+        gamme: 'Robots viticoles autonomes (ex. Ted)',
+        description:
+          'Solution alternative autonome pour l’entretien du sol et le travail sous le rang sans chauffeur.'
+      },
+      {
+        id: 'vitibot',
+        name: 'VitiBot',
+        city: 'Reims',
+        region: 'Marne, France',
+        coords: [49.258, 4.032],
+        category: 'indirect',
+        typeLabel: 'Concurrent indirect',
+        segment: 'Robotique',
+        gamme: 'Robot enjambeur électrique autonome (Bakus)',
+        description:
+          'Alternative indirecte aux enjambeurs et tracteurs traditionnels via un robot enjambeur électrique autonome.'
+      }
+    ];
+
+    // Configuration visuelle par catégorie
+    const CATEGORY_STYLES = {
+      reference: {
+        pinBg: '#f59e0b', // amber-500
+        badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
+        dotClass: 'bg-amber-500',
+        activeBorder: 'border-amber-500 ring-2 ring-amber-200'
+      },
+      direct: {
+        pinBg: '#2563eb', // blue-600
+        badgeClass: 'bg-blue-100 text-blue-800 border-blue-200',
+        dotClass: 'bg-blue-600',
+        activeBorder: 'border-blue-600 ring-2 ring-blue-200'
+      },
+      indirect: {
+        pinBg: '#059669', // emerald-600
+        badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        dotClass: 'bg-emerald-600',
+        activeBorder: 'border-emerald-600 ring-2 ring-emerald-200'
+      }
+    };
+
+    let map = null;
+    const markersById = {};
+    let activeFilter = 'all';
+    let selectedActorId = null;
+
+    /**
+     * Affiche un message d'état discret sans utiliser alert()
+     */
+    function showStatusMessage(message) {
+      const banner = document.getElementById('status-banner');
+      if (!banner) return;
+      banner.textContent = message;
+      banner.classList.remove('hidden');
+    }
+
+    /**
+     * Crée une icône personnalisée Leaflet selon la catégorie
+     */
+    function createCustomIcon(category, isSelected = false) {
+      const style = CATEGORY_STYLES[category] || CATEGORY_STYLES.direct;
+      return L.divIcon({
+        className: `custom-marker-wrapper ${isSelected ? 'marker-active' : ''}`,
+        html: `
+          <div class="marker-pin" style="background-color: ${style.pinBg};">
+            <div class="marker-inner-dot"></div>
+          </div>
+        `,
+        iconSize: [30, 30],
+        iconAnchor: [15, 30],
+        popupAnchor: [0, -28]
+      });
+    }
+
+    /**
+     * Génère le contenu HTML de la popup Leaflet pour un acteur
+     */
+    function buildPopupHtml(actor) {
+      const style = CATEGORY_STYLES[actor.category] || CATEGORY_STYLES.direct;
+      return `
+        <div class="min-w-[220px] max-w-[270px] font-sans">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full border ${style.badgeClass}">
+              ${actor.typeLabel}
+            </span>
+            <span class="text-[11px] font-medium text-slate-500">${actor.segment}</span>
+          </div>
+          <h3 class="text-sm font-bold text-slate-900 leading-snug">${actor.name}</h3>
+          <p class="text-xs text-slate-600 mt-0.5 font-medium">${actor.city} — ${actor.region}</p>
+          <p class="text-xs text-slate-700 mt-2 leading-relaxed">${actor.description}</p>
+          <p class="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-100">
+            <strong class="text-slate-700">Offre :</strong> ${actor.gamme}
+          </p>
+        </div>
+      `;
+    }
+
+    /**
+     * Initialise la carte Leaflet avec les tuiles OpenStreetMap
+     */
+    function initMap() {
+      try {
+        if (typeof L === 'undefined') {
+          throw new Error('La bibliothèque Leaflet n’a pas pu être chargée.');
+        }
+
+        map = L.map('map', {
+          center: [46.6, 2.8],
+          zoom: 6,
+          zoomControl: true
+        });
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+        }).addTo(map);
+
+        VITICULTURE_ACTORS.forEach((actor) => {
+          const marker = L.marker(actor.coords, {
+            icon: createCustomIcon(actor.category, false),
+            title: `${actor.name} — ${actor.city}`
+          });
+
+          marker.bindPopup(buildPopupHtml(actor));
+
+          marker.on('click', () => {
+            selectActor(actor.id, { openPopup: false, panTo: false });
+          });
+
+          marker.addTo(map);
+          markersById[actor.id] = marker;
+        });
+
+        fitMapToActors(VITICULTURE_ACTORS);
+      } catch (err) {
+        console.error('Erreur initialisation carte :', err);
+        showStatusMessage('Impossible d’initialiser la carte interactive pour le moment.');
+      }
+    }
+
+    /**
+     * Ajuste l'emprise de la carte aux acteurs visibles
+     */
+    function fitMapToActors(actorsList) {
+      if (!map || !Array.isArray(actorsList) || actorsList.length === 0) return;
+
+      try {
+        if (actorsList.length === 1) {
+          map.setView(actorsList[0].coords, 9, { animate: true });
+          return;
+        }
+        const bounds = L.latLngBounds(actorsList.map((a) => a.coords));
+        map.fitBounds(bounds, { padding: [45, 45], maxZoom: 8, animate: true });
+      } catch (err) {
+        console.error('Erreur ajustement vue carte :', err);
+      }
+    }
+
+    /**
+     * Sélectionne un acteur, met en surbrillance sa carte et centre la carte si demandé
+     */
+    function selectActor(actorId, options = { openPopup: true, panTo: true }) {
+      selectedActorId = actorId;
+      const actor = VITICULTURE_ACTORS.find((a) => a.id === actorId);
+      if (!actor) return;
+
+      // Mettre à jour l'état visuel des marqueurs
+      Object.entries(markersById).forEach(([id, marker]) => {
+        const item = VITICULTURE_ACTORS.find((a) => a.id === id);
+        if (item) {
+          marker.setIcon(createCustomIcon(item.category, id === actorId));
+        }
+      });
+
+      // Mettre à jour les cartes de la liste latérale
+      renderActorList();
+
+      // Faire défiler l'élément sélectionné dans la liste si nécessaire
+      const listEl = document.getElementById(`actor-card-${actorId}`);
+      if (listEl) {
+        listEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+
+      const targetMarker = markersById[actorId];
+      if (map && targetMarker) {
+        if (options.panTo) {
+          const currentZoom = map.getZoom();
+          const targetZoom = currentZoom < 8 ? 8 : currentZoom;
+          map.setView(actor.coords, targetZoom, { animate: true });
+        }
+        if (options.openPopup) {
+          targetMarker.openPopup();
+        }
+      }
+    }
+
+    /**
+     * Retourne les acteurs correspondant au filtre actif
+     */
+    function getFilteredActors() {
+      if (activeFilter === 'all') return VITICULTURE_ACTORS;
+      return VITICULTURE_ACTORS.filter((actor) => actor.category === activeFilter);
+    }
+
+    /**
+     * Synchronise les marqueurs affichés sur la carte avec le filtre actif
+     */
+    function syncMapWithFilter() {
+      if (!map) return;
+
+      const filtered = getFilteredActors();
+      const filteredIds = new Set(filtered.map((a) => a.id));
+
+      VITICULTURE_ACTORS.forEach((actor) => {
+        const marker = markersById[actor.id];
+        if (!marker) return;
+
+        if (filteredIds.has(actor.id)) {
+          if (!map.hasLayer(marker)) {
+            marker.addTo(map);
+          }
+        } else {
+          if (map.hasLayer(marker)) {
+            marker.closePopup();
+            map.removeLayer(marker);
+          }
+        }
+      });
+
+      if (selectedActorId && !filteredIds.has(selectedActorId)) {
+        selectedActorId = null;
+      }
+
+      fitMapToActors(filtered);
+    }
+
+    /**
+     * Rend la liste des acteurs dans le panneau latéral
+     */
+    function renderActorList() {
+      const container = document.getElementById('actor-list');
+      if (!container) return;
+
+      const filtered = getFilteredActors();
+      container.innerHTML = '';
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-8 px-4 text-sm text-slate-500">
+            Aucun acteur ne correspond à ce filtre.
+          </div>
+        `;
+        return;
+      }
+
+      filtered.forEach((actor) => {
+        const style = CATEGORY_STYLES[actor.category] || CATEGORY_STYLES.direct;
+        const isSelected = actor.id === selectedActorId;
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.id = `actor-card-${actor.id}`;
+        card.className = `w-full text-left p-3.5 rounded-xl border transition cursor-pointer bg-white hover:bg-slate-50 ${
+          isSelected ? style.activeBorder : 'border-slate-200'
+        }`;
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0 ${style.dotClass}"></span>
+              <h2 class="text-sm font-semibold text-slate-900 truncate">${actor.name}</h2>
+            </div>
+            <span class="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full border ${style.badgeClass}">
+              ${actor.typeLabel}
+            </span>
+          </div>
+
+          <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+            <span class="font-medium text-slate-700">${actor.city}</span>
+            <span class="text-slate-300">•</span>
+            <span>${actor.region}</span>
+          </div>
+
+          <div class="mt-2 flex items-center justify-between gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium">
+              Segment : ${actor.segment}
+            </span>
+            <span class="text-[11px] font-medium text-blue-600 hover:underline">
+              Localiser →
+            </span>
+          </div>
+        `;
+
+        card.addEventListener('click', () => {
+          selectActor(actor.id, { openPopup: true, panTo: true });
+        });
+
+        container.appendChild(card);
+      });
+    }
+
+    /**
+     * Met à jour l'apparence des boutons de filtre
+     */
+    function updateFilterButtonsUI() {
+      const buttons = document.querySelectorAll('.filter-btn');
+      buttons.forEach((btn) => {
+        const filterVal = btn.getAttribute('data-filter');
+        const isActive = filterVal === activeFilter;
+
+        btn.classList.toggle('active', isActive);
+        if (isActive) {
+          btn.className =
+            'filter-btn active px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition bg-slate-900 text-white shadow-sm cursor-pointer';
+        } else {
+          btn.className =
+            'filter-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer';
+        }
+      });
+    }
+
+    /**
+     * Met à jour les compteurs dans les boutons de filtre
+     */
+    function updateCounts() {
+      const allCount = VITICULTURE_ACTORS.length;
+      const directCount = VITICULTURE_ACTORS.filter((a) => a.category === 'direct').length;
+      const indirectCount = VITICULTURE_ACTORS.filter((a) => a.category === 'indirect').length;
+      const refCount = VITICULTURE_ACTORS.filter((a) => a.category === 'reference').length;
+
+      document.getElementById('count-all').textContent = `(${allCount})`;
+      document.getElementById('count-direct').textContent = `(${directCount})`;
+      document.getElementById('count-indirect').textContent = `(${indirectCount})`;
+      document.getElementById('count-reference').textContent = `(${refCount})`;
+    }
+
+    /**
+     * Attache les gestionnaires d'événements de l'interface
+     */
+    function bindEvents() {
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextFilter = btn.getAttribute('data-filter');
+          if (!nextFilter || nextFilter === activeFilter) return;
+
+          activeFilter = nextFilter;
+          updateFilterButtonsUI();
+          renderActorList();
+          syncMapWithFilter();
+        });
+      });
+
+      const resetBtn = document.getElementById('reset-view-btn');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+          selectedActorId = null;
+          Object.entries(markersById).forEach(([id, marker]) => {
+            const item = VITICULTURE_ACTORS.find((a) => a.id === id);
+            if (item) {
+              marker.setIcon(createCustomIcon(item.category, false));
+              marker.closePopup();
+            }
+          });
+          renderActorList();
+          fitMapToActors(getFilteredActors());
+        });
+      }
+
+      // Redimensionnement réactif de la carte
+      window.addEventListener('resize', () => {
+        if (map) {
+          map.invalidateSize();
+        }
+      });
+    }
+
+    // Initialisation au chargement du DOM
+    document.addEventListener('DOMContentLoaded', () => {
+      updateCounts();
+      bindEvents();
+      initMap();
+      renderActorList();
+    });
+  </script>
+</body>
+</html>
